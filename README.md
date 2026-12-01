@@ -44,3 +44,11 @@ Or manually via `dd`:
 ```bash
 sudo dd if=firmware.bin of=/dev/xdma0_user bs=4096 seek=0 status=progress conv=notrunc
 ```
+
+## Command ring geometry
+
+The 32 KiB BRAM command window at `0x18000` holds a 64-byte header and 511
+64-byte descriptors, ending exactly at the control region `0x20000`. Firmware
+advertises capacity 511 in header reserved word 0 (offset 8). Rebuild/reload
+this firmware together with the updated KMD; the Rust driver checks capacity
+during probe. A 512-entry ring would overwrite the control registers.

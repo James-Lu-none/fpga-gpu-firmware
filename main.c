@@ -9,7 +9,7 @@
 #define UART_BASE           0x20000000UL // Simple AXI-Lite UART
 #define HDMI_I2C_BASE       0x50000000UL
 
-#define QUEUE_SIZE 512
+#define QUEUE_SIZE 511 /* header + descriptors must fit below CTRL_REG_BASE */
 
 #define FPGAGPU_MAGIC_OCL   0x4F434C31UL // "OCL1" (OpenCL Packet Magic)
 
@@ -162,6 +162,8 @@ typedef struct {
     cuda_task_descriptor_t cmds[QUEUE_SIZE];
 } fpgagpu_ring_buffer_t;
 
+_Static_assert(sizeof(fpgagpu_ring_buffer_t) == 0x8000, "Ring must fit the BRAM command window");
+
 int main(void) {
     // 1. Initialize SiI9134 HDMI Display Chip Configuration
     // init_hdmi_sii9134(); // [WARNING] 0x50000000 is not mapped in AXI Crossbar yet! This will cause a Bus Error (DECERR) and trap the CPU!
@@ -175,6 +177,7 @@ int main(void) {
      * pointer when we finish them.
      */
     volatile fpgagpu_ring_buffer_t *ring = (volatile fpgagpu_ring_buffer_t *)RING_BUFFER_BASE;
+    ring->reserved[0] = QUEUE_SIZE; /* driver-visible ring geometry */
     uint32_t local_head = ring->head;
 
     // 2. Initialize GPU I-RAM with default OP_EXIT (0xFF000000) so unprogrammed kernels exit safely
@@ -234,7 +237,8 @@ int main(void) {
         }
 
         // Move head forward to consume the task
-        local_head = (local_head + 1) % QUEUE_SIZE;
+        local_head++;
+        if (local_head == QUEUE_SIZE) local_head = 0;
         
         // Commit completion before notifying the host. The PCIe IRQ is
         // therefore never observed before ring->head has advanced.
